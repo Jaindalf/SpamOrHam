@@ -170,17 +170,29 @@ func trainModel() {
 	fmt.Println("Data written to model.gob as Gob binary data.")
 
 }
-func main() {
 
-	file, _ := os.Open("model.gob")
+func loadModel(modelName string) NaiveBayesModel {
+
+	file, err := os.Open(modelName)
+	if err!=nil {
+				fmt.Println("Error opeing the model", err)
+
+	}
 	defer file.Close()
 
 	var modelInstance NaiveBayesModel
 	decoder := gob.NewDecoder(file)
-	err := decoder.Decode(&modelInstance)
-	if err != nil {
-		fmt.Println("Error decoding the model", err)
+	errModel := decoder.Decode(&modelInstance)
+	if errModel != nil {
+		fmt.Println("Error decoding the model", errModel)
 	}
+
+	return modelInstance
+
+}
+func main() {
+
+	var modelInstance = loadModel("model.gob")
 
 	fmt.Println(modelInstance.HamPrior)
 
