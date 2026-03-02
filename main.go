@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/gob"
 	"fmt"
 	"log"
 	"os"
@@ -22,11 +23,10 @@ type NaiveBayesModel struct {
 	HamPrior       float64
 }
 
-func chance(x string, y map[string]int, tw int, vocabSize float64) float64 {
+func chance(x string, y map[string]int, tw int64, vocabSize float64) float64 {
 
 	word := strings.ToUpper(x)
 	prob := (float64(y[word]) + 1) / (float64(tw) + vocabSize)
-	fmt.Println("The probability of ", x, "is :", prob)
 	return prob
 
 }
@@ -82,18 +82,39 @@ func totalWordsInBow(bow map[string]int) int64 {
 	return int64(total)
 }
 
-func classifyWord(word string, m *NaiveBayesModel) {
+func classifyEmail(fileName string, m *NaiveBayesModel) string {
 
-	pws := math.Log(chance(word, m.SpamBow, int(totalWordsInBow(m.SpamBow)), m.VocabSize)) //how  many times is testWord in SpamBow
-	pwh := math.Log(chance(word, m.HamBow, int(totalWordsInBow(m.HamBow)), m.VocabSize))   //how  many times is testWord in HamBow
-	psw := math.Log((pws * float64(m.SpamPrior)) / ((pws * float64(m.SpamPrior)) + (pwh * float64(m.HamPrior))))
-	psh := math.Log((pwh * float64(m.HamPrior)) / ((pwh * float64(m.HamPrior)) + (pws * float64(m.SpamPrior))))
-	fmt.Println("P(S/W):", psw)
-	fmt.Println("P(S/H):", psh)
+	data, err := os.ReadFile(fileName)
+	if err != nil {
+		log.Fatal(err)
+	}
 
+	var content string = string(data)
+
+	words := strings.Fields(content)
+
+	// Start with log priors
+	logSpam := math.Log(m.SpamPrior)
+	logHam := math.Log(m.HamPrior)
+
+	for _, word := range words {
+		ps := chance(word, m.SpamBow, m.TotalSpamWords, m.VocabSize)
+		ph := chance(word, m.HamBow, m.TotalHamWords, m.VocabSize)
+
+		logSpam += math.Log(ps)
+		logHam += math.Log(ph)
+	}
+
+	fmt.Println("Log Spam Score:", logSpam)
+	fmt.Println("Log Ham Score:", logHam)
+
+	if logSpam > logHam {
+		return "SPAM"
+	}
+	return "HAM"
 }
 
-func main() {
+func trainModel() {
 
 	HamBow := make(map[string]int)
 	SpamBow := make(map[string]int)
@@ -134,13 +155,35 @@ func main() {
 		HamPrior:       HamProbability,
 	}
 
-	//let the word to be tested be "treatment"
+	file, err := os.Create("model.gob")
+	if err != nil {
+		log.Fatal("Error creating file", err)
+	}
 
-	testWord := "people"
+	defer file.Close()
+	encoder := gob.NewEncoder(file)
+	err = encoder.Encode(model)
+	if err != nil {
+		log.Fatal("Error encoding gob:", err)
+	}
 
-	classifyWord(testWord,model)
+	fmt.Println("Data written to model.gob as Gob binary data.")
 
+}
+func main() {
 
-	
+	file, _ := os.Open("model.gob")
+	defer file.Close()
+
+	var modelInstance NaiveBayesModel
+	decoder := gob.NewDecoder(file)
+	err := decoder.Decode(&modelInstance)
+	if err != nil {
+		fmt.Println("Error decoding the model", err)
+	}
+
+	fmt.Println(modelInstance.HamPrior)
+
+	classifyEmail(`C:\Users\Pranjal\Desktop\Projects\SpamOrHam\enron1\ham\4632.2001-05-29.farmer.ham.txt`, &modelInstance)
 
 }
